@@ -1,0 +1,2778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>mmauab | System Logs</title>
+  <meta name="description" content="A fully offline-capable, minimalist, monospaced blog app with a custom markdown parser, interactive tag cloud, and asynchronous search.">
+  
+  <!-- Typography (Google Fonts JetBrains Mono). Monospace fallbacks are provided for complete offline usage. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap" rel="stylesheet">
+
+  <!-- Local Three.js WebGL rendering engine library -->
+  <script src="lib/three.min.js"></script>
+
+  <style>
+    /* ==========================================================================
+       DESIGN SYSTEM & CUSTOM VARIABLES
+       ========================================================================== */
+     :root {
+       --bg-dark: #08090c;
+       --bg-panel: rgba(15, 18, 24, 0.75);
+       --bg-card: rgba(22, 27, 34, 0.5);
+       --bg-card-hover: rgba(29, 35, 43, 0.8);
+       --accent: #00f0ff;
+       --accent-glow: rgba(0, 240, 255, 0.35);
+       --accent-dim: rgba(0, 240, 255, 0.1);
+       --accent-purple: #8b5cf6;
+       --accent-purple-dim: rgba(139, 92, 246, 0.15);
+       --accent-green: #00ff66;
+       --text-primary: #f8f9fa;
+       --text-secondary: #a0aec0;
+       --text-muted: #64748b;
+       --border: rgba(255, 255, 255, 0.08);
+       --border-hover: rgba(0, 240, 255, 0.3);
+       --border-active: rgba(0, 240, 255, 0.7);
+       --shadow-main: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+       --font-mono: 'JetBrains Mono', 'Fira Code', 'Menlo', 'Consolas', 'Monaco', monospace;
+       --transition-speed: 0.25s;
+       --grid-dot: rgba(255, 255, 255, 0.02);
+       --grid-line: rgba(0, 240, 255, 0.01);
+       /* Custom elements theme variables */
+       --logo-bg: rgba(8, 9, 12, 0.9);
+       --logo-stop-1: #00f0ff;
+       --logo-stop-2: #8b5cf6;
+       --code-pre-bg: rgba(10, 12, 16, 0.95);
+       --code-pre-color: #e2e8f0;
+       --code-pre-shadow: inset 0 2px 8px rgba(0,0,0,0.8);
+       --code-inline-bg: rgba(255, 255, 255, 0.06);
+       --code-inline-border: rgba(255, 255, 255, 0.04);
+     }
+ 
+     /* Light Theme Variables */
+     :root[data-theme="light"] {
+       --bg-dark: #f0f4f8;
+       --bg-panel: rgba(255, 255, 255, 0.8);
+       --bg-card: rgba(255, 255, 255, 0.55);
+       --bg-card-hover: rgba(255, 255, 255, 0.95);
+       --accent: #0088cc;
+       --accent-glow: rgba(0, 136, 204, 0.25);
+       --accent-dim: rgba(0, 136, 204, 0.08);
+       --accent-purple: #6b46c1;
+       --accent-purple-dim: rgba(107, 70, 193, 0.1);
+       --accent-green: #10b981;
+       --text-primary: #1a202c;
+       --text-secondary: #4a5568;
+       --text-muted: #718096;
+       --border: rgba(0, 0, 0, 0.08);
+       --border-hover: rgba(0, 136, 204, 0.3);
+       --border-active: rgba(0, 136, 204, 0.6);
+       --shadow-main: 0 8px 32px 0 rgba(0, 0, 0, 0.08);
+       --grid-dot: rgba(0, 0, 0, 0.03);
+       --grid-line: rgba(0, 136, 204, 0.015);
+       /* Custom elements theme variables */
+       --logo-bg: rgba(255, 255, 255, 0.9);
+       --logo-stop-1: #0088cc;
+       --logo-stop-2: #6b46c1;
+       --code-pre-bg: #f8fafc;
+       --code-pre-color: #0f172a;
+       --code-pre-shadow: inset 0 2px 8px rgba(0,0,0,0.05);
+       --code-inline-bg: rgba(0, 0, 0, 0.04);
+       --code-inline-border: rgba(0, 0, 0, 0.03);
+     }
+
+    /* ==========================================================================
+       RESET & BASE STYLES
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    #webgl-background-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      z-index: -2;
+      pointer-events: none;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 15px;
+      line-height: 1.6;
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding-bottom: 120px; /* Space for fixed bottom navigation */
+      transition: background-color var(--transition-speed) ease, color var(--transition-speed) ease;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+      transition: color var(--transition-speed) ease;
+    }
+
+    a:hover {
+      color: var(--text-primary);
+      text-decoration: underline;
+    }
+
+    input, button {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      color: var(--text-primary);
+      background: transparent;
+      border: none;
+      outline: none;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-dark);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--accent);
+    }
+
+    /* ==========================================================================
+       LAYOUT CONTAINER & MAIN STYLES
+       ========================================================================== */
+    .app-container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    /* Header Section */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 1px dashed var(--border);
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    /* Left Side: Tag Cloud */
+    .tag-cloud-wrapper {
+      flex: 1;
+      min-width: 280px;
+    }
+
+    .cloud-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cloud-title::before {
+      content: '';
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      background-color: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .tag-cloud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .cloud-tag {
+      font-size: 12px;
+      padding: 4px 8px;
+      background: var(--accent-dim);
+      border: 1px solid rgba(0, 240, 255, 0.2);
+      color: var(--accent);
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all var(--transition-speed) ease;
+      user-select: none;
+    }
+
+    .cloud-tag:hover {
+      background: var(--accent);
+      color: var(--bg-dark);
+      box-shadow: 0 0 10px var(--accent-glow);
+      border-color: var(--accent);
+    }
+
+    .cloud-tag.active {
+      background: var(--accent);
+      color: var(--bg-dark);
+      border-color: var(--accent);
+      font-weight: 700;
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    /* Right Side: Logo & Header Controls */
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      justify-content: flex-end;
+    }
+
+    .logo-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: flex-start;
+    }
+
+    .site-logo {
+      cursor: pointer;
+      filter: drop-shadow(0 0 4px rgba(0, 240, 255, 0.15));
+      transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .site-logo:hover {
+      transform: scale(1.03);
+    }
+
+    .site-logo rect,
+    .site-logo path,
+    .site-logo stop,
+    .site-logo text {
+      transition: fill var(--transition-speed) ease, stroke var(--transition-speed) ease, stop-color var(--transition-speed) ease, color var(--transition-speed) ease;
+    }
+
+    .logo-meta {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    /* Theme Toggle Button Styles */
+    .theme-toggle-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text-secondary);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      transition: all var(--transition-speed) cubic-bezier(0.165, 0.84, 0.44, 1);
+      position: relative;
+      overflow: hidden;
+      backdrop-filter: blur(12px);
+    }
+
+    .theme-toggle-btn:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-hover);
+      color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    .theme-toggle-btn:active {
+      transform: translateY(0);
+    }
+
+    .theme-icon {
+      transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      flex-shrink: 0;
+    }
+
+    .theme-toggle-btn:hover .theme-icon {
+      transform: rotate(45deg);
+    }
+
+    /* SVG Toggle Visibility based on current root theme state */
+    :root[data-theme="light"] .theme-toggle-btn .sun-icon {
+      display: none;
+    }
+    :root[data-theme="light"] .theme-toggle-btn .moon-icon {
+      display: block;
+    }
+
+    :root:not([data-theme="light"]) .theme-toggle-btn .sun-icon {
+      display: block;
+    }
+    :root:not([data-theme="light"]) .theme-toggle-btn .moon-icon {
+      display: none;
+    }
+
+    /* ==========================================================================
+       SEARCH ENGINE & STATS BAR
+       ========================================================================== */
+    .search-panel {
+      margin-bottom: 32px;
+    }
+
+    .search-container {
+      position: relative;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: var(--shadow-main);
+      backdrop-filter: blur(12px);
+      transition: border-color var(--transition-speed) ease, box-shadow var(--transition-speed) ease;
+    }
+
+    .search-container:focus-within {
+      border-color: var(--border-active);
+      box-shadow: 0 0 15px rgba(0, 240, 255, 0.15), var(--shadow-main);
+    }
+
+    .search-icon {
+      color: var(--accent);
+      flex-shrink: 0;
+      animation: pulse 2s infinite;
+    }
+
+    .search-input {
+      width: 100%;
+      height: 24px;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-muted);
+      opacity: 0.7;
+    }
+
+    /* Asynchronous filter feedback badge */
+    .search-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 8px;
+      padding: 0 4px;
+      text-transform: uppercase;
+    }
+
+    .filter-reset-btn {
+      color: var(--accent-purple);
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      transition: color var(--transition-speed) ease;
+    }
+
+    .filter-reset-btn:hover {
+      color: var(--text-primary);
+      text-decoration: underline;
+    }
+
+    /* ==========================================================================
+       VIEWS SYSTEM (SPA ROUTER)
+       ========================================================================== */
+    .view {
+      display: none;
+      animation: fadeIn var(--transition-speed) ease forwards;
+    }
+
+    .view.active {
+      display: block;
+    }
+
+    /* ==========================================================================
+       BLOG LIST VIEW
+       ========================================================================== */
+    .post-list {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .post-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      cursor: pointer;
+      transition: all var(--transition-speed) cubic-bezier(0.165, 0.84, 0.44, 1);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .post-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+      background: var(--accent-purple);
+      opacity: 0;
+      transition: opacity var(--transition-speed) ease;
+    }
+
+    .post-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-hover);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-main);
+    }
+
+    .post-card:hover::before {
+      opacity: 1;
+    }
+
+    .post-meta-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .post-date {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .post-reading-time {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .post-title {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text-primary);
+      transition: color var(--transition-speed) ease;
+      width: fit-content;
+    }
+
+    .post-card:hover .post-title {
+      color: var(--accent);
+    }
+
+    .post-desc {
+      font-size: 14px;
+      color: var(--text-secondary);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .post-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .post-tag {
+      font-size: 11px;
+      padding: 2px 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      border-radius: 3px;
+      transition: all var(--transition-speed) ease;
+    }
+
+    .post-card:hover .post-tag {
+      border-color: rgba(255, 255, 255, 0.15);
+    }
+
+    .no-results {
+      text-align: center;
+      padding: 48px;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .no-results-icon {
+      color: var(--accent-purple);
+      margin-bottom: 12px;
+    }
+
+    /* ==========================================================================
+       BLOG POST DETAIL VIEW
+       ========================================================================== */
+    .post-detail-wrapper {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 32px;
+      box-shadow: var(--shadow-main);
+      backdrop-filter: blur(16px);
+    }
+
+    .back-btn-container {
+      margin-bottom: 24px;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      transition: all var(--transition-speed) ease;
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .back-btn:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: var(--accent-dim);
+      box-shadow: 0 0 10px rgba(0, 240, 255, 0.1);
+    }
+
+    .detail-meta {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 20px;
+      margin-bottom: 24px;
+    }
+
+    .detail-title {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin-bottom: 12px;
+      line-height: 1.3;
+      width: fit-content;
+    }
+
+    .detail-info {
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      flex-wrap: wrap;
+    }
+
+    .detail-tags {
+      margin-top: 14px;
+    }
+
+    /* Rendered Markdown Styling */
+    .post-body {
+      color: var(--text-secondary);
+      font-size: 15px;
+      line-height: 1.7;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+    }
+
+    .post-body p {
+      margin-bottom: 20px;
+    }
+
+    .post-body h1, .post-body h2, .post-body h3 {
+      color: var(--text-primary);
+      margin: 32px 0 16px 0;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+
+    .post-body h1 { font-size: 22px; border-bottom: 1px dashed var(--border); padding-bottom: 8px; }
+    .post-body h2 { font-size: 18px; }
+    .post-body h3 { font-size: 16px; }
+
+    .post-body blockquote {
+      border-left: 3px solid var(--accent);
+      padding: 8px 16px;
+      margin: 20px 0;
+      background: rgba(0, 240, 255, 0.03);
+      border-radius: 0 4px 4px 0;
+      font-style: italic;
+      color: var(--text-primary);
+    }
+
+    .post-body ul, .post-body ol {
+      margin: 0 0 20px 24px;
+    }
+
+    .post-body li {
+      margin-bottom: 6px;
+    }
+
+    .post-body code {
+      font-family: var(--font-mono);
+      background: var(--code-inline-bg);
+      color: var(--accent);
+      padding: 2px 6px;
+      font-size: 13px;
+      border-radius: 3px;
+      border: 1px solid var(--code-inline-border);
+      word-break: break-word;
+      white-space: pre-wrap;
+      transition: background-color var(--transition-speed) ease, border-color var(--transition-speed) ease;
+    }
+
+    .post-body pre {
+      background: var(--code-pre-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin: 24px 0;
+      overflow-x: auto;
+      box-shadow: var(--code-pre-shadow);
+      transition: background-color var(--transition-speed) ease, box-shadow var(--transition-speed) ease, border-color var(--transition-speed) ease;
+    }
+
+    .post-body pre code {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--code-pre-color);
+      font-size: 13px;
+      line-height: 1.5;
+      display: block;
+      transition: color var(--transition-speed) ease;
+    }
+
+    .post-body strong {
+      color: var(--text-primary);
+      font-weight: 700;
+    }
+
+    /* ==========================================================================
+       ABOUT VIEW
+       ========================================================================== */
+    .console-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-main);
+      backdrop-filter: blur(16px);
+      overflow: hidden;
+    }
+
+    .console-header {
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .console-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .console-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .console-dot:nth-child(1) { background: #ff5f56; }
+    .console-dot:nth-child(2) { background: #ffbd2e; }
+    .console-dot:nth-child(3) { background: #27c93f; }
+
+    .console-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+    }
+
+    .console-body {
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .profile-card {
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+      align-items: center;
+      border-bottom: 1px dashed var(--border);
+      padding-bottom: 24px;
+    }
+
+    .profile-avatar {
+      width: 80px;
+      height: 80px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-purple));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.2);
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    .profile-avatar-svg {
+      color: var(--bg-dark);
+    }
+
+    .profile-info {
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .profile-name {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .profile-role {
+      font-size: 12px;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-top: 4px;
+    }
+
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin: 12px 0;
+    }
+
+    .status-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 16px;
+    }
+
+    .status-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .status-value {
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
+    }
+
+    .bio-text {
+      color: var(--text-secondary);
+      font-size: 14px;
+      line-height: 1.7;
+    }
+
+    .bio-text p {
+      margin-bottom: 14px;
+    }
+
+    /* ==========================================================================
+       SOCIALS VIEW
+       ========================================================================== */
+    .socials-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 20px;
+    }
+
+    .social-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: var(--shadow-main);
+      backdrop-filter: blur(16px);
+      transition: all var(--transition-speed) cubic-bezier(0.165, 0.84, 0.44, 1);
+      position: relative;
+    }
+
+    .social-card::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      border: 1px solid var(--accent);
+      opacity: 0;
+      transition: opacity var(--transition-speed) ease;
+      pointer-events: none;
+    }
+
+    .social-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 24px rgba(0, 240, 255, 0.15), var(--shadow-main);
+      border-color: var(--border-hover);
+    }
+
+    .social-card:hover::after {
+      opacity: 1;
+    }
+
+    .social-icon-wrapper {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 16px;
+      color: var(--text-secondary);
+      transition: all var(--transition-speed) ease;
+    }
+
+    .social-card:hover .social-icon-wrapper {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: scale(1.05);
+    }
+
+    .social-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .social-handle {
+      font-size: 13px;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+
+    .social-placeholder {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      background: rgba(255, 255, 255, 0.03);
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      width: 100%;
+    }
+
+    /* Clipboard notification */
+    .toast-notification {
+      position: fixed;
+      bottom: 96px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(139, 92, 246, 0.95);
+      border: 1px solid var(--accent-purple);
+      color: var(--text-primary);
+      padding: 8px 16px;
+      font-size: 12px;
+      border-radius: 4px;
+      z-index: 1000;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      box-shadow: 0 4px 20px rgba(139, 92, 246, 0.4);
+    }
+
+    .toast-notification.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ==========================================================================
+       BOTTOM NAVIGATION BAR
+       ========================================================================== */
+    .bottom-nav-container {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 32px);
+      max-width: 440px;
+      z-index: 999;
+    }
+
+    .bottom-nav {
+      background: var(--bg-panel);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 30px;
+      padding: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+      position: relative;
+    }
+
+    .nav-btn {
+      flex: 1;
+      height: 44px;
+      border-radius: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 2px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all var(--transition-speed) ease;
+      position: relative;
+      background: transparent;
+    }
+
+    .nav-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .nav-btn.active {
+      color: var(--accent);
+      background: var(--accent-dim);
+      font-weight: 700;
+      border: 1px solid rgba(0, 240, 255, 0.15);
+    }
+
+    .nav-icon {
+      flex-shrink: 0;
+    }
+
+    .nav-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    /* Glow Indicator Line beneath bottom nav */
+    .bottom-nav::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 10%;
+      right: 10%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: 0.5;
+      filter: blur(1px);
+    }
+
+    /* ==========================================================================
+       ANIMATIONS
+       ========================================================================== */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes pulse {
+      0% { opacity: 0.6; }
+      50% { opacity: 1; filter: drop-shadow(0 0 2px var(--accent)); }
+      100% { opacity: 0.6; }
+    }
+
+    /* View Transitions Setup */
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation-duration: 0.2s;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      ::view-transition-group(*),
+      ::view-transition-old(*),
+      ::view-transition-new(*) {
+        animation: none !important;
+      }
+    }
+
+    /* ==========================================================================
+       RESPONSIVE ADAPTABILITY (MEDIA QUERIES)
+       ========================================================================== */
+    @media (max-width: 640px) {
+      header {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+
+      .header-right {
+        justify-content: center;
+        width: 100%;
+        margin-top: 12px;
+      }
+
+      .logo-wrapper {
+        align-items: center;
+      }
+
+      .post-detail-wrapper {
+        padding: 20px;
+      }
+
+      .detail-title {
+        font-size: 22px;
+      }
+
+      .console-body {
+        padding: 20px;
+      }
+      
+      .profile-card {
+        flex-direction: column;
+        text-align: center;
+      }
+    }
+
+    /* --- Advanced 3D Water Control Panel Styles --- */
+    .adv-panel-wrapper {
+      position: fixed;
+      bottom: 80px; /* Safe floating distance above the navigation bar */
+      right: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      z-index: 100;
+      pointer-events: none;
+    }
+
+    .panel-toggle-btn {
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 8px 8px 0 0;
+      padding: 6px 16px;
+      cursor: pointer;
+      color: var(--text-primary);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      pointer-events: auto;
+      border-bottom: none;
+      transition: all var(--transition-speed) ease;
+    }
+
+    .panel-toggle-btn svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: transform var(--transition-speed) ease;
+    }
+
+    .adv-panel {
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      padding: 16px;
+      border-radius: 12px 0 12px 12px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: var(--shadow-main);
+      color: var(--text-primary);
+      pointer-events: auto;
+      transition: transform var(--transition-speed) cubic-bezier(0.4, 0, 0.2, 1), opacity var(--transition-speed) ease;
+      transform-origin: bottom right;
+      font-family: var(--font-mono);
+    }
+
+    .panel-section-title {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--accent);
+      margin-top: 4px;
+      margin-bottom: 6px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 2px;
+    }
+
+    /* Collapsed State */
+    .adv-panel-wrapper.collapsed .adv-panel {
+      transform: translateY(120%) scale(0.9);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .adv-panel-wrapper.collapsed .panel-toggle-btn svg {
+      transform: rotate(180deg);
+    }
+    .adv-panel-wrapper.collapsed .panel-toggle-btn {
+      border-radius: 8px;
+      border-bottom: 1px solid var(--border);
+      transform: translateY(10px);
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .slider-row span {
+      color: var(--text-secondary);
+    }
+    .slider-row input[type=range] {
+      width: 110px;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }
+    
+    .pbr-toggles {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .pbr-btn {
+      flex: 1;
+      padding: 6px;
+      font-size: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all var(--transition-speed) ease;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    :root[data-theme="light"] .pbr-btn {
+      background: rgba(0, 0, 0, 0.03);
+    }
+    
+    .pbr-btn:hover {
+      background: var(--accent-dim);
+      color: var(--accent);
+      border-color: var(--border-hover);
+    }
+    
+    .pbr-btn.active {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: bold;
+      box-shadow: 0 0 8px var(--accent-glow);
+    }
+
+    /* Fix text selection during water stirring drag */
+    .post-card,
+    .tag-cloud-wrapper,
+    .site-logo,
+    .search-panel,
+    .bottom-nav-container,
+    .adv-panel-wrapper,
+    #view-blog {
+      user-select: none;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+    }
+
+    #search-input {
+      user-select: text;
+      -webkit-user-select: text;
+      -moz-user-select: text;
+      -ms-user-select: text;
+    }
+
+    @media (max-width: 640px) {
+      .adv-panel-wrapper {
+        bottom: 80px;
+        right: 16px;
+        left: 16px;
+        align-items: stretch;
+      }
+      .panel-toggle-btn {
+        align-self: flex-end;
+        width: 60px;
+      }
+      .adv-panel {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: space-around;
+        padding: 12px;
+        border-radius: 12px 0 12px 12px;
+      }
+      .panel-section-title {
+        width: 100%;
+        margin-top: 10px;
+      }
+      .slider-group {
+        flex: 1;
+        min-width: 180px;
+      }
+      .pbr-toggles {
+        flex: 1;
+        min-width: 180px;
+        align-self: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="webgl-background-container"></div>
+
+  <div class="app-container">
+
+    <!-- ==========================================================================
+         TOP HEADER AREA
+         ========================================================================== -->
+    <header>
+      <!-- Tag Cloud -->
+      <div class="tag-cloud-wrapper">
+        <div class="cloud-title">Tag Cloud</div>
+        <div class="tag-cloud" id="tag-cloud-container">
+          <!-- Dynamic tags will be injected here -->
+        </div>
+      </div>
+
+      <!-- Right Side: Logo & Header Controls -->
+      <div class="header-right">
+        <!-- Theme Toggle Button -->
+        <button id="theme-toggle-btn" class="theme-toggle-btn" aria-label="Toggle light/dark theme">
+          <svg class="theme-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <!-- Sun Icon (visible in dark mode) -->
+            <g class="sun-icon">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </g>
+            <!-- Moon Icon (visible in light mode) -->
+            <path class="moon-icon" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+
+        <!-- Logo "mmauab" -->
+        <div class="logo-wrapper">
+          <svg class="site-logo" id="header-logo" viewBox="0 0 160 45" width="160" height="45" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="logo-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="var(--logo-stop-1)" />
+                <stop offset="100%" stop-color="var(--logo-stop-2)" />
+              </linearGradient>
+              <filter id="logo-glow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="2.5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <rect x="2" y="2" width="156" height="41" rx="6" fill="var(--logo-bg)" stroke="url(#logo-grad)" stroke-width="1.5" />
+            <path d="M 12 13 L 7 13 L 7 32 L 12 32" stroke="var(--logo-stop-1)" stroke-width="1.5" fill="none" />
+            <path d="M 148 13 L 153 13 L 153 32 L 148 32" stroke="var(--logo-stop-2)" stroke-width="1.5" fill="none" />
+            <text x="80" y="28" font-family="'JetBrains Mono', 'Fira Code', 'Menlo', monospace" font-size="18" font-weight="900" fill="url(#logo-grad)" text-anchor="middle" letter-spacing="1" filter="url(#logo-glow)">mmauab</text>
+          </svg>
+          <div class="logo-meta">Offline Kernel v1.0.0</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==========================================================================
+         VIEW: BLOG (HOME / POST LIST)
+         ========================================================================== -->
+    <main id="view-blog" class="view active">
+      <!-- Real-Time Search Bar -->
+      <div class="search-panel">
+        <div class="search-container">
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="search-input" class="search-input" placeholder="> SEARCH LOGS (e.g., code, css, offline)..." aria-label="Search posts">
+        </div>
+        <div class="search-stats">
+          <span id="search-count-label">SYS: 4/4 LOGS READY</span>
+          <span id="filter-reset-btn" class="filter-reset-btn">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg> Clear Filters
+          </span>
+        </div>
+      </div>
+
+      <!-- Post List Container -->
+      <div class="post-list" id="post-list-container">
+        <!-- Rendered articles injected here -->
+      </div>
+    </main>
+
+    <!-- ==========================================================================
+         VIEW: POST DETAIL
+         ========================================================================== -->
+    <div id="view-post-detail" class="view">
+      <div class="post-detail-wrapper">
+        <div class="back-btn-container">
+          <button id="detail-back-btn" class="back-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12"></line>
+              <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span>Back to Logs</span>
+          </button>
+        </div>
+        <article>
+          <div class="detail-meta">
+            <h1 id="detail-title" class="detail-title">Article Title</h1>
+            <div class="detail-info">
+              <span id="detail-date">Date Stamp</span>
+              <span id="detail-reading">Reading Time</span>
+            </div>
+            <div id="detail-tags" class="post-tags detail-tags"></div>
+          </div>
+          <div id="detail-body" class="post-body">
+            <!-- Parsed HTML content goes here -->
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <!-- ==========================================================================
+         VIEW: ABOUT
+         ========================================================================== -->
+    <div id="view-about" class="view">
+      <div class="console-panel">
+        <div class="console-header">
+          <div class="console-dots">
+            <div class="console-dot"></div>
+            <div class="console-dot"></div>
+            <div class="console-dot"></div>
+          </div>
+          <div class="console-title">mmauab.core // Profile</div>
+          <div style="width: 42px;"></div> <!-- visual spacer -->
+        </div>
+        <div class="console-body">
+          <div class="profile-card">
+            <div class="profile-avatar">
+              <svg class="profile-avatar-svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+            </div>
+            <div class="profile-info">
+              <h2 class="profile-name">Host System</h2>
+              <div class="profile-role">Digital Archivist / Core Developer</div>
+            </div>
+          </div>
+
+          <div class="status-grid">
+            <div class="status-item">
+              <div class="status-label">Environment</div>
+              <div class="status-value"><span class="status-dot"></span> Offline / Secure</div>
+            </div>
+            <div class="status-item">
+              <div class="status-label">Architecture</div>
+              <div class="status-value">Vanilla SPA // Zero NPM</div>
+            </div>
+            <div class="status-item">
+              <div class="status-label">Uptime</div>
+              <div class="status-value">100.00% / Stable</div>
+            </div>
+            <div class="status-item">
+              <div class="status-label">Local Logs</div>
+              <div class="status-value" id="status-post-count">4 Logs Indexed</div>
+            </div>
+          </div>
+
+          <div class="bio-text">
+            <p>Welcome to <strong>mmauab</strong>, a self-contained local digital log system built strictly for high-fidelity offline document reading.</p>
+            <p>This space acts as an archivist repository. It is written to strip out the modern bloated web, providing an ultra-responsive, lightweight, and stylish reader focused purely on readable layouts, syntax-highlighted tutorials, and clean monospaced notes.</p>
+            <p>Everything you see—from the search indexing engine to the markdown compiler—is written from scratch in custom, dependency-free code and runs directly in your local environment. Feel free to download, mirror, or audit the system structure.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==========================================================================
+         VIEW: SOCIALS
+         ========================================================================== -->
+    <div id="view-socials" class="view">
+      <div class="socials-grid">
+        <!-- Card: GitHub -->
+        <div class="social-card" onclick="copyHandle('GitHub: github.com/mmauab-dev', 'GitHub Address')">
+          <div class="social-icon-wrapper">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
+            </svg>
+          </div>
+          <h3 class="social-title">GitHub</h3>
+          <div class="social-handle">@mmauab-dev</div>
+          <div class="social-placeholder">Click to Copy Handle</div>
+        </div>
+
+        <!-- Card: Twitter / X -->
+        <div class="social-card" onclick="copyHandle('Twitter: x.com/mmauab_core', 'Twitter Handle')">
+          <div class="social-icon-wrapper">
+            <!-- Modern minimal X logo -->
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 4l11.733 16h4.267l-11.733 -16z"></path>
+              <path d="M4 20l6.768 -6.768m2.46 -2.46l6.772 -6.772"></path>
+            </svg>
+          </div>
+          <h3 class="social-title">Twitter / X</h3>
+          <div class="social-handle">@mmauab_core</div>
+          <div class="social-placeholder">Click to Copy Handle</div>
+        </div>
+
+        <!-- Card: LinkedIn -->
+        <div class="social-card" onclick="copyHandle('LinkedIn: linkedin.com/in/mmauab', 'LinkedIn Profile')">
+          <div class="social-icon-wrapper">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
+              <rect x="2" y="9" width="4" height="12"></rect>
+              <circle cx="4" cy="4" r="2"></circle>
+            </svg>
+          </div>
+          <h3 class="social-title">LinkedIn</h3>
+          <div class="social-handle">in/mmauab</div>
+          <div class="social-placeholder">Click to Copy URL</div>
+        </div>
+
+        <!-- Card: Email Address -->
+        <div class="social-card" onclick="copyHandle('core@mmauab.net', 'Email Address')">
+          <div class="social-icon-wrapper">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+              <polyline points="22,6 12,13 2,6"></polyline>
+            </svg>
+          </div>
+          <h3 class="social-title">Secure Email</h3>
+          <div class="social-handle">core@mmauab.net</div>
+          <div class="social-placeholder">Click to Copy Address</div>
+        </div>
+      </div>
+    </div>
+
+  </div> <!-- /app-container -->
+
+  <!-- Advanced 3D Water Control Panel -->
+  <div class="adv-panel-wrapper collapsed" id="panel-wrapper">
+    <button class="panel-toggle-btn" id="panel-toggle-btn" title="Toggle Water Engine Controls" aria-label="Toggle Water Engine Controls">
+      <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </button>
+    <div class="adv-panel">
+      <!-- Color Calibration -->
+      <div class="panel-section-title">Color Calibration</div>
+      <div class="slider-group">
+        <div class="slider-row">
+          <span>R Curve</span>
+          <input type="range" id="sl-r" min="-1" max="1" step="0.01" value="0">
+        </div>
+        <div class="slider-row">
+          <span>G Curve</span>
+          <input type="range" id="sl-g" min="-1" max="1" step="0.01" value="0">
+        </div>
+        <div class="slider-row">
+          <span>B Curve</span>
+          <input type="range" id="sl-b" min="-1" max="1" step="0.01" value="0">
+        </div>
+      </div>
+
+      <!-- Material PBR -->
+      <div class="panel-section-title">Material PBR</div>
+      <div class="pbr-toggles">
+        <button class="pbr-btn" id="btn-rough">Matte</button>
+        <button class="pbr-btn" id="btn-metal">Metal</button>
+        <button class="pbr-btn active" id="btn-trans">Glass</button>
+      </div>
+
+      <!-- Fluid Physics -->
+      <div class="panel-section-title">Fluid Physics</div>
+      <div class="slider-group">
+        <div class="slider-row">
+          <span>Splash Force</span>
+          <input type="range" id="sl-splash" min="0.5" max="5.0" step="0.1" value="1.0">
+        </div>
+      </div>
+
+      <!-- Camera Joystick -->
+      <div class="panel-section-title">Camera Joystick</div>
+      <div class="slider-group">
+        <div class="slider-row">
+          <span>Offset X</span>
+          <input type="range" id="sl-cam-x" min="-50" max="50" step="1" value="0">
+        </div>
+        <div class="slider-row">
+          <span>Offset Y</span>
+          <input type="range" id="sl-cam-y" min="-30" max="50" step="1" value="0">
+        </div>
+        <div class="slider-row">
+          <span>Offset Z</span>
+          <input type="range" id="sl-cam-z" min="-50" max="50" step="1" value="0">
+        </div>
+      </div>
+
+      <!-- Mobile Tilt Sway Section -->
+      <div id="tilt-section" style="display: none; flex-direction: column; gap: 6px;">
+        <div class="panel-section-title">Mobile Tilt Sway</div>
+        <button class="pbr-btn" id="btn-tilt" style="flex: none; width: 100%;">Enable Gyro Tilt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Copy Notification Overlay -->
+  <div id="toast" class="toast-notification">Copied to Clipboard!</div>
+
+  <!-- ==========================================================================
+       BOTTOM FLOATING NAVIGATION BAR
+       ========================================================================== -->
+  <div class="bottom-nav-container">
+    <nav class="bottom-nav" aria-label="Main Navigation">
+      <button class="nav-btn active" data-tab="blog" id="nav-blog" aria-label="Navigate to Blog Logs">
+        <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+          <polyline points="10 9 9 9 8 9"></polyline>
+        </svg>
+        <span class="nav-label">Logs</span>
+      </button>
+
+      <button class="nav-btn" data-tab="about" id="nav-about" aria-label="Navigate to About Console">
+        <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+          <line x1="8" y1="21" x2="16" y2="21"></line>
+          <line x1="12" y1="17" x2="12" y2="21"></line>
+        </svg>
+        <span class="nav-label">Console</span>
+      </button>
+
+      <button class="nav-btn" data-tab="socials" id="nav-socials" aria-label="Navigate to Contact Channels">
+        <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span class="nav-label">Channels</span>
+      </button>
+    </nav>
+  </div>
+
+
+  <!-- ==========================================================================
+       EMBEDDED RAW MARKDOWN LOGS (POSTS DATA)
+       ========================================================================== -->
+  <script type="text/markdown" id="markdown-posts">
+<!-- post -->
+---
+id: custom-compiler
+title: Building a Zero-Dependency Markdown Compiler
+date: 2026-05-20 11:15:00
+tags: javascript, compiler, markdown, code
+description: Unveiling the technical engineering underlying the custom, zero-dependency Markdown frontmatter and markdown parser written in 60 lines of vanilla JavaScript.
+---
+# Building a Zero-Dependency Markdown Compiler
+
+The contemporary web is structured on top of massive, multi-layered compiler toolchains. While these bundlers are useful for giant enterprise ecosystems, they introduce substantial technical debt and parsing latency for simple reading hubs.
+
+This post explains the technical structure of the custom-written **zero-dependency Javascript Markdown Parser** that operates this entire blog.
+
+## 1. Isolating Syntactic Scopes
+
+One of the largest hurdles in naive line-by-line regex parsing is **preventing double-translation**—such as rendering lists inside inline code strings, or wrapping fenced raw pre-formatted headers in regular paragraphs. 
+
+Our engine resolves this by implementing a **Syntactic Stash & Restore** loop.
+
+```javascript
+// Step 1: Stash Code Blocks safely in an array with placeheld tokens
+const codeBlocks = [];
+html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (match, lang, code) => {
+  const placeholder = `___CODE_BLOCK_${codeBlocks.length}___`;
+  codeBlocks.push({ lang, code });
+  return placeholder;
+});
+```
+
+By extracting preformatted blocks *before* running paragraph markers, the main body parser operates strictly on plain formatting, completely protecting your syntax blocks from styling corruptions.
+
+## 2. Compiling the Markup Grammar
+
+Once raw code structures are stashed, we apply regular expression replacements for standard semantic markups:
+
+* **Headers**: Computed using line-anchored boundaries:
+  ```javascript
+  html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
+  ```
+* **Blockquotes**: Transforms standard terminal markers:
+  ```javascript
+  html = html.replace(/^\s*&gt;\s*(.*$)/gim, '<blockquote>$1</blockquote>');
+  ```
+* **Unordered Lists**: Iterates line-by-line to open `<ul>` nodes and close them dynamically when items terminate.
+
+## 3. Dynamic Restoring
+
+Finally, stashed placeholders are mapped back into the DOM using safe escaping loops, rendering perfect syntax listings with zero external libraries. The entire runtime loads in under **4ms**, demonstrating that native web APIs remain exceptionally capable for modern client systems.
+
+---
+
+<!-- post -->
+---
+id: local-offline-ux
+title: Local-First Systems & Elegant Offline Fallbacks
+date: 2026-05-19 14:02:00
+tags: offline, design, architecture
+description: Why local client persistence and self-contained distribution formats are vital to building highly resilient and censorship-resistant content loops.
+---
+# Local-First Systems & Elegant Offline Fallbacks
+
+When you pull out a plug, the modern browser is designed to fail. We are accustomed to seeing generic offline banners and spinning progress wheels when network packets fail to establish connections. However, by packaging assets correctly, we can render websites that are resilient, fast, and completely immune to connectivity drops.
+
+## The self-contained distribution format
+
+Putting all code inside a single file provides several unique benefits:
+
+1. **Portability**: The entire blog can be sent as an attachment, mirrored onto a local hard drive, or hosted via IPFS.
+2. **Infinite Lifespan**: Because there are no dynamic script references or hotloaded CDNs, the file will render perfectly in a decade, even if original domain servers are decommissioned.
+3. **Absolute Privacy**: Zero tracking APIs or network calls.
+
+> "A resilient system is one that does not require connection to the grid to provide its core utility."
+> — Cybernetic Infrastructure Guide
+
+## Implementing Robust State Control
+
+In a self-contained environment, user state is processed via **Hash Anchoring**. By subscribing to changes on `window.location.hash`, we establish navigation history that maps browser Back/Forward cycles to single-page routes:
+
+```javascript
+window.addEventListener('hashchange', () => {
+  const [tab, post] = parseHashRoute(window.location.hash);
+  updateView(tab, post);
+});
+```
+
+Combined with local caching, this ensures a fast, responsive user interface that is immediately operational on any computing terminal.
+
+---
+
+<!-- post -->
+---
+id: monospace-aesthetics
+title: The Poetics of Monospace Typography
+date: 2026-05-18 10:20:00
+tags: design, minimal, typography
+description: Deep-diving into the visual language of equal-width glyphs, brutalist grids, and technical readability.
+---
+# The Poetics of Monospace Typography
+
+Most design systems reject monospaced fonts for large text runs. They are often branded as stiff, mechanical, and hard to skim. Yet, for technical writing and architectural logging, the monospaced glyph offers a unique, rhythmic structure that proportional typefaces fail to emulate.
+
+## 1. Structural Rhythm
+
+Proportional fonts compress characters to create dense blocks of text. Monospaced characters, on the other hand, enforce **strict equal-width columns** (usually 10ch per inch on legacy layouts). This spacing guarantees:
+
+* **Predictable Scannability**: Text occupies identical bounding geometries.
+* **Vertical Alignment**: Ideal for matching tabular code columns directly with prose.
+* **Industrial Elegance**: Reminds readers of hardware outputs, typewriter manuscripts, and system terminals.
+
+```
++---------------------------------------------+
+|  THE EQUAL WIDTH CHARACTER SYSTEM:          |
+|  "m"  occupies  [  ] width                  |
+|  "i"  occupies  [  ] width                  |
+|  Perfect grid-cell alignment guaranteed     |
++---------------------------------------------+
+```
+
+## 2. Styling System Monospace Fallbacks
+
+When implementing offline-first architecture, we cannot guarantee external servers will deliver webfonts like JetBrains Mono. Our system is engineered with progressive CSS fallbacks:
+
+```css
+font-family: 'JetBrains Mono', 'Fira Code', 'Menlo', 'Consolas', monospace;
+```
+
+This stack guarantees that even without an internet connection, your operating system's native monospaced fonts (like Apple's beautiful Menlo or Microsoft's classic Consolas) render the blog with gorgeous proportions, conserving typography aesthetics without a single network bite.
+
+---
+
+<!-- post -->
+---
+id: lorem-cybernetic-void
+title: Lorem Ipsum & The Digital Cybernetic Void
+date: 2026-05-17 08:30:00
+tags: cyber, philosophy, design
+description: An existential investigation of structural placeholder text and mechanical noise within automated terminal systems.
+---
+# Lorem Ipsum & The Digital Cybernetic Void
+
+Since the 16th century, typographers have used standard lorem placeholder scripts to evaluate typographic layout systems. But in modern automated terminals, this placeholder prose acts as **mechanical signal noise**, populating visual fields to test responsiveness before content is injected.
+
+## The mechanical whisper
+
+When you inspect a blank grid, it lacks balance. By loading structured paragraphs, we verify that line-heights, letter-spacings, and responsive container bounds hold up under variable content stress.
+
+* **Contrast Audits**: Check readability of text against glass backgrounds.
+* **Filter Strains**: Prove that our search parser searches strings instantly.
+* **Focus States**: Verify keyboard navigation sequences seamlessly.
+
+```
+[SYS_DIAGNOSTIC: placeholder noise loaded successfully]
+```
+
+As cyber-brutalists, we embrace this noise, turning placeholder prose into high-contrast design signals that establish the visual layout limits of our computing terminal systems.
+  </script>
+
+  <!-- ==========================================================================
+       CORE JAVASCRIPT PROGRAM LOGIC
+       ========================================================================== -->
+  <script>
+    // Immediate self-invoking theme initialization to prevent flash of dark theme
+    (function() {
+      const savedTheme = localStorage.getItem('mmauab-theme');
+      const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+      if (savedTheme === 'light' || (!savedTheme && prefersLight)) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+
+    // ==========================================================================
+    // GLOBAL STATE MANAGEMENT
+    // ==========================================================================
+    let APP_STATE = {
+      posts: [],
+      tags: [],
+      activeTab: 'blog',
+      activePostId: null,
+      activeTagFilter: null,
+      searchQuery: ''
+    };
+
+    // ==========================================================================
+    // ZERO-DEPENDENCY COMPILER ENGINE (MARKDOWN & FRONTMATTER)
+    // ==========================================================================
+    
+    /**
+     * Extracts YAML frontmatter and Markdown body from a post string
+     */
+    function parsePostFrontmatter(rawPostText) {
+      const trimmedText = rawPostText.trim();
+      const fmRegex = /^---\r?\n([\s\S]+?)\r?\n---/;
+      const match = trimmedText.match(fmRegex);
+      
+      if (!match) {
+        return { metadata: {}, body: trimmedText };
+      }
+      
+      const fmText = match[1];
+      const body = trimmedText.slice(match[0].length).trim();
+      const metadata = {};
+      
+      fmText.split('\n').forEach(line => {
+        const separatorIndex = line.indexOf(':');
+        if (separatorIndex !== -1) {
+          const key = line.slice(0, separatorIndex).trim().toLowerCase();
+          const val = line.slice(separatorIndex + 1).trim();
+          
+          if (key === 'tags') {
+            // Parse comma-separated tags into a clean array
+            metadata[key] = val.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
+          } else {
+            metadata[key] = val;
+          }
+        }
+      });
+      
+      return { metadata, body };
+    }
+
+    /**
+     * Compiles Markdown text into standard Semantic HTML markup.
+     * Engineered with scope isolation to prevent code blocks from being corrupted.
+     */
+    function compileMarkdownToHtml(markdownText) {
+      let html = markdownText.trim();
+      
+      // Escape HTML entities to protect layouts and display code safely
+      html = html
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      
+      // 1. ISOLATE CODE BLOCKS (Fenced blocks)
+      const stashedCodeBlocks = [];
+      html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (match, lang, code) => {
+        const token = `TOKENCODEBLOCK${stashedCodeBlocks.length}TOKEN`;
+        stashedCodeBlocks.push({ lang, code });
+        return token;
+      });
+      
+      // 2. ISOLATE INLINE CODE
+      const stashedInlineCodes = [];
+      html = html.replace(/`([^`]+)`/g, (match, code) => {
+        const token = `TOKENINLINECODE${stashedInlineCodes.length}TOKEN`;
+        stashedInlineCodes.push(code);
+        return token;
+      });
+      
+      // 3. PROCESS BLOCKQUOTES (matches escaped &gt; character)
+      html = html.replace(/^\s*&gt;\s*(.*$)/gim, '<blockquote>$1</blockquote>');
+      
+      // 4. PROCESS HEADINGS (H1, H2, H3)
+      html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
+      html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
+      html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
+      
+      // 5. PROCESS BULLET LISTS (unordered)
+      const lines = html.split('\n');
+      let insideList = false;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        // Matches typical bullet prefixes: - or * followed by a space
+        const bulletMatch = line.match(/^\s*[-*+]\s+(.*)$/);
+        
+        if (bulletMatch) {
+          const content = bulletMatch[1];
+          if (!insideList) {
+            lines[i] = '<ul>\n<li>' + content + '</li>';
+            insideList = true;
+          } else {
+            lines[i] = '<li>' + content + '</li>';
+          }
+        } else {
+          if (insideList) {
+            lines[i] = '</ul>\n' + line;
+            insideList = false;
+          }
+        }
+      }
+      if (insideList) {
+        lines.push('</ul>');
+      }
+      html = lines.join('\n');
+      
+      // 6. PROCESS INLINE STYLE MARKERS (Bold / Italics)
+      html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      html = html.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+      html = html.replace(/_([^_]+)_/g, '<em>$1</em>');
+      
+      // 7. PROCESS LINKS: [text](url)
+      html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      
+      // 8. COMPILE PARAGRAPHS
+      const blocks = html.split(/\n{2,}/);
+      html = blocks.map(block => {
+        const trimmed = block.trim();
+        if (!trimmed) return '';
+        // Skip wrapping if it is already a heading, list, quote, or isolated code block
+        if (trimmed.startsWith('<h') || 
+            trimmed.startsWith('<blockquote>') || 
+            trimmed.startsWith('<ul') || 
+            trimmed.startsWith('<ul>') || 
+            trimmed.startsWith('<li') || 
+            trimmed.startsWith('TOKENCODEBLOCK')) {
+          return trimmed;
+        }
+        return `<p>${trimmed}</p>`;
+      }).join('\n');
+      
+      // 9. RESTORE INLINE CODE ELEMENTS
+      stashedInlineCodes.forEach((code, index) => {
+        html = html.replace(`TOKENINLINECODE${index}TOKEN`, `<code>${code}</code>`);
+      });
+      
+      // 10. RESTORE FENCED CODE BLOCKS
+      stashedCodeBlocks.forEach((block, index) => {
+        const codeBlockHtml = `<pre><code class="language-${block.lang}">${block.code.trim()}</code></pre>`;
+        html = html.replace(`TOKENCODEBLOCK${index}TOKEN`, codeBlockHtml);
+      });
+      
+      return html;
+    }
+
+    /**
+     * Calculates standard reading time in minutes
+     */
+    function calculateReadingTime(text) {
+      const wordsPerMinute = 180;
+      const cleanText = text.replace(/[\W_]+/g, ' '); // remove markdown structure
+      const wordCount = cleanText.split(/\s+/).filter(Boolean).length;
+      const duration = Math.ceil(wordCount / wordsPerMinute);
+      return `${duration} min read`;
+    }
+
+    /**
+     * Bootstraps the embedded raw markdown script tag, compiling database posts
+     */
+    function loadAndParsePosts() {
+      const scriptElement = document.getElementById('markdown-posts');
+      if (!scriptElement) return;
+      
+      const rawContent = scriptElement.textContent;
+      // Split using our custom post delimiter comment
+      const rawPosts = rawContent.split('<!-- post -->').filter(Boolean);
+      
+      APP_STATE.posts = rawPosts.map((rawPostBlock, index) => {
+        const { metadata, body } = parsePostFrontmatter(rawPostBlock);
+        
+        // Auto-assign ID if missing from frontmatter
+        const id = metadata.id || `post-id-${index}`;
+        const title = metadata.title || `Untitled Post #${index}`;
+        const date = metadata.date || new Date().toISOString().slice(0, 16).replace('T', ' ');
+        const tags = metadata.tags || [];
+        const description = metadata.description || 'No summary description supplied.';
+        
+        const htmlBody = compileMarkdownToHtml(body);
+        const readingTime = calculateReadingTime(body);
+        
+        return {
+          id,
+          title,
+          date,
+          tags,
+          description,
+          content: htmlBody,
+          rawBody: body,
+          readingTime
+        };
+      });
+      
+      // Dynamically aggregate and compile all unique tags for the cloud
+      const allTagsSet = new Set();
+      APP_STATE.posts.forEach(post => {
+        post.tags.forEach(tag => allTagsSet.add(tag));
+      });
+      APP_STATE.tags = Array.from(allTagsSet).sort();
+    }
+
+    // ==========================================================================
+    // UI RENDERERS
+    // ==========================================================================
+
+    /**
+     * Renders the interactive tag cloud at the top left
+     */
+    function renderTagCloud() {
+      const cloudContainer = document.getElementById('tag-cloud-container');
+      if (!cloudContainer) return;
+      
+      cloudContainer.innerHTML = '';
+      
+      APP_STATE.tags.forEach(tag => {
+        const tagElement = document.createElement('span');
+        tagElement.classList.add('cloud-tag');
+        if (APP_STATE.activeTagFilter === tag) {
+          tagElement.classList.add('active');
+        }
+        tagElement.textContent = `#${tag}`;
+        
+        tagElement.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleTagFilter(tag);
+        });
+        
+        cloudContainer.appendChild(tagElement);
+      });
+    }
+
+    /**
+     * Renders the filtered/searched list of posts in the Blog view
+     */
+    function renderPostList() {
+      const postListContainer = document.getElementById('post-list-container');
+      if (!postListContainer) return;
+      
+      postListContainer.innerHTML = '';
+      
+      // Perform multi-dimensional asynchronous filtering logic
+      const filteredPosts = APP_STATE.posts.filter(post => {
+        // Tag Filter Check
+        if (APP_STATE.activeTagFilter && !post.tags.includes(APP_STATE.activeTagFilter)) {
+          return false;
+        }
+        
+        // Search Query Check
+        if (APP_STATE.searchQuery) {
+          const query = APP_STATE.searchQuery.toLowerCase();
+          const matchesTitle = post.title.toLowerCase().includes(query);
+          const matchesDesc = post.description.toLowerCase().includes(query);
+          const matchesBody = post.rawBody.toLowerCase().includes(query);
+          const matchesTags = post.tags.some(tag => tag.toLowerCase().includes(query));
+          
+          if (!matchesTitle && !matchesDesc && !matchesBody && !matchesTags) {
+            return false;
+          }
+        }
+        
+        return true;
+      });
+      
+      // Update our search status feedback badges
+      const countLabel = document.getElementById('search-count-label');
+      const resetBtn = document.getElementById('filter-reset-btn');
+      
+      const totalCount = APP_STATE.posts.length;
+      const foundCount = filteredPosts.length;
+      
+      countLabel.textContent = `SYS: ${foundCount}/${totalCount} LOGS MATCHED`;
+      
+      if (APP_STATE.searchQuery || APP_STATE.activeTagFilter) {
+        resetBtn.style.display = 'inline-flex';
+      } else {
+        resetBtn.style.display = 'none';
+      }
+      
+      // Handle empty search results state
+      if (filteredPosts.length === 0) {
+        postListContainer.innerHTML = `
+          <div class="no-results">
+            <svg class="no-results-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="8" y1="12" x2="16" y2="12"></line>
+            </svg>
+            <p>NO INTERNAL LOGS FOUND MATCHING QUERY</p>
+          </div>
+        `;
+        return;
+      }
+      
+      // Generate individual post elements
+      filteredPosts.forEach(post => {
+        const card = document.createElement('div');
+        card.classList.add('post-card');
+        // Define unique view transition names dynamically for page transitions
+        card.style.viewTransitionName = `card-${post.id}`;
+        
+        card.innerHTML = `
+          <div class="post-meta-line">
+            <div class="post-date">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span>${post.date}</span>
+            </div>
+            <div class="post-reading-time">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+              <span>${post.readingTime}</span>
+            </div>
+          </div>
+          <h2 class="post-title">${post.title}</h2>
+          <p class="post-desc">${post.description}</p>
+          <div class="post-tags">
+            ${post.tags.map(tag => `<span class="post-tag">#${tag}</span>`).join('')}
+          </div>
+        `;
+        
+        card.addEventListener('click', () => {
+          navigateToTab('blog', post.id);
+        });
+        
+        postListContainer.appendChild(card);
+      });
+    }
+
+    /**
+     * Renders a selected blog post into the Detail page view
+     */
+    function renderPostDetail(postId) {
+      const post = APP_STATE.posts.find(p => p.id === postId);
+      if (!post) {
+        navigateToTab('blog');
+        return;
+      }
+      
+      document.getElementById('detail-title').textContent = post.title;
+      document.getElementById('detail-date').textContent = post.date;
+      document.getElementById('detail-reading').textContent = post.readingTime;
+      
+      const tagsContainer = document.getElementById('detail-tags');
+      tagsContainer.innerHTML = post.tags.map(tag => `<span class="post-tag">#${tag}</span>`).join('');
+      
+      const bodyContainer = document.getElementById('detail-body');
+      bodyContainer.innerHTML = post.content;
+    }
+
+    // ==========================================================================
+    // ROUTING ENGINE (SPA CONTROLLER)
+    // ==========================================================================
+    
+    /**
+     * Transition cleanly between view panels, utilizing View Transitions API
+     */
+    function navigateToTab(tabId, postId = null) {
+      const updateState = () => {
+        APP_STATE.activeTab = tabId;
+        APP_STATE.activePostId = postId;
+        
+        // Hide all views
+        document.querySelectorAll('.view').forEach(view => {
+          view.classList.remove('active');
+        });
+        
+        // Show specific requested view
+        if (tabId === 'blog') {
+          if (postId) {
+            renderPostDetail(postId);
+            document.getElementById('view-post-detail').classList.add('active');
+          } else {
+            renderPostList();
+            document.getElementById('view-blog').classList.add('active');
+          }
+        } else if (tabId === 'about') {
+          document.getElementById('view-about').classList.add('active');
+        } else if (tabId === 'socials') {
+          document.getElementById('view-socials').classList.add('active');
+        }
+        
+        // Update Bottom Nav active indicator status
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          if (btn.dataset.tab === tabId) {
+            btn.classList.add('active');
+          } else {
+            btn.classList.remove('active');
+          }
+        });
+        
+        // Smoothly scroll back to the top of layout
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        
+        // Programmatic focus routing for keyboard/screen-readers
+        const activeHeader = document.querySelector('.view.active h1, .view.active h2');
+        if (activeHeader) {
+          activeHeader.setAttribute('tabindex', '-1');
+          activeHeader.focus();
+        }
+      };
+      
+      // Wrap navigation logic in modern View Transitions if supported natively
+      if (document.startViewTransition) {
+        document.startViewTransition(updateState);
+      } else {
+        updateState();
+      }
+      
+      // Update browser history via state hashes (offline SPA routing)
+      let hash = `#/${tabId}`;
+      if (tabId === 'blog' && postId) {
+        hash += `/post/${postId}`;
+      }
+      history.pushState(null, '', hash);
+    }
+
+    /**
+     * Intercepts browser hash changes (e.g. Back/Forward actions)
+     */
+    function handleHashRouting() {
+      const hash = window.location.hash || '#/blog';
+      const parts = hash.split('/').filter(Boolean); // e.g. ["#", "blog", "post", "custom-compiler"]
+      
+      // Correct for index hash offset symbols
+      const cleanParts = parts.map(p => p.replace('#', ''));
+      const routeTab = cleanParts[0] || 'blog';
+      
+      if (routeTab === 'blog') {
+        const postIndex = cleanParts.indexOf('post');
+        if (postIndex !== -1 && cleanParts[postIndex + 1]) {
+          navigateToTab('blog', cleanParts[postIndex + 1]);
+        } else {
+          navigateToTab('blog');
+        }
+      } else {
+        navigateToTab(routeTab);
+      }
+    }
+
+    // ==========================================================================
+    // INTERACTIVE SYSTEM FEATURES
+    // ==========================================================================
+    
+    /**
+     * Filters the blog feed dynamically via the selected tag
+     */
+    function toggleTagFilter(tag) {
+      if (APP_STATE.activeTagFilter === tag) {
+        APP_STATE.activeTagFilter = null;
+      } else {
+        APP_STATE.activeTagFilter = tag;
+        // Auto-redirect to home feed if navigating from socials or about page
+        if (APP_STATE.activeTab !== 'blog' || APP_STATE.activePostId) {
+          navigateToTab('blog');
+        }
+      }
+      
+      renderTagCloud();
+      renderPostList();
+    }
+
+    /**
+     * Handles typing in search and updates the UI asynchronously
+     */
+    function handleSearchInput(e) {
+      APP_STATE.searchQuery = e.target.value;
+      
+      // Auto-redirect back to main listing view if currently inside an article detail page
+      if (APP_STATE.activeTab !== 'blog' || APP_STATE.activePostId) {
+        // Run navigation quietly to preserve input focus
+        APP_STATE.activeTab = 'blog';
+        APP_STATE.activePostId = null;
+        
+        document.getElementById('view-post-detail').classList.remove('active');
+        document.getElementById('view-blog').classList.add('active');
+      }
+      
+      renderPostList();
+    }
+
+    /**
+     * Clears all filters and resets search bar
+     */
+    function clearAllFilters() {
+      APP_STATE.searchQuery = '';
+      APP_STATE.activeTagFilter = null;
+      
+      const searchField = document.getElementById('search-input');
+      if (searchField) searchField.value = '';
+      
+      renderTagCloud();
+      renderPostList();
+    }
+
+    /**
+     * Copies social handles to the system clipboard and raises a visual toast notice
+     */
+    function copyHandle(textToCopy, channelName) {
+      // Strips branding prefix out if present
+      const cleanString = textToCopy.includes(': ') ? textToCopy.split(': ')[1] : textToCopy;
+      
+      navigator.clipboard.writeText(cleanString)
+        .then(() => {
+          const toast = document.getElementById('toast');
+          toast.textContent = `Copied ${channelName} to clipboard!`;
+          toast.classList.add('show');
+          
+          setTimeout(() => {
+            toast.classList.remove('show');
+          }, 2000);
+        })
+        .catch(err => {
+          console.error("Local clipboard write access denied: ", err);
+        });
+    }
+
+    // ==========================================================================
+    // SYSTEM INITIALIZER / CORE BOOTSTRAP
+    // ==========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      // 1. Build and parse local logs from embedded script tag
+      loadAndParsePosts();
+      
+      // Update profile status post count dynamically
+      const countItem = document.getElementById('status-post-count');
+      if (countItem) countItem.textContent = `${APP_STATE.posts.length} Logs Indexed`;
+      
+      // 2. Setup Event Listeners
+      const themeToggleBtn = document.getElementById('theme-toggle-btn');
+      if (themeToggleBtn) {
+        themeToggleBtn.addEventListener('click', () => {
+          const currentTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+          const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+          
+          const changeTheme = () => {
+            if (newTheme === 'light') {
+              document.documentElement.setAttribute('data-theme', 'light');
+            } else {
+              document.documentElement.removeAttribute('data-theme');
+            }
+            localStorage.setItem('mmauab-theme', newTheme);
+            if (typeof updateWebGLTheme === 'function') {
+              updateWebGLTheme(newTheme);
+            }
+          };
+          
+          // Smooth cross-fade transition using View Transitions API if supported natively
+          if (document.startViewTransition) {
+            document.startViewTransition(changeTheme);
+          } else {
+            changeTheme();
+          }
+        });
+      }
+
+      const searchField = document.getElementById('search-input');
+      if (searchField) {
+        searchField.addEventListener('input', handleSearchInput);
+      }
+      
+      const resetBtn = document.getElementById('filter-reset-btn');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', clearAllFilters);
+      }
+      
+      const backBtn = document.getElementById('detail-back-btn');
+      if (backBtn) {
+        backBtn.addEventListener('click', () => navigateToTab('blog'));
+      }
+      
+      const logoSvg = document.getElementById('header-logo');
+      if (logoSvg) {
+        logoSvg.addEventListener('click', () => {
+          clearAllFilters();
+          navigateToTab('blog');
+        });
+      }
+      
+      // Bottom Nav tabs event registration
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          navigateToTab(btn.dataset.tab);
+        });
+      });
+      
+      // 3. Initiate client-side Hash Router
+      window.addEventListener('popstate', handleHashRouting);
+      
+      // Trigger base view injection on first launch
+      if (window.location.hash) {
+        handleHashRouting();
+      } else {
+        renderTagCloud();
+        renderPostList();
+      }
+      
+      // 4. Initialize WebGL 3D Water Background
+      initWebGLWaterBackground();
+    });
+    
+    // ==========================================================================
+    // WEBGL 3D WATER BACKGROUND ENGINE
+    // ==========================================================================
+    let updateWebGLTheme;
+
+    function initWebGLWaterBackground() {
+      const container = document.getElementById('webgl-background-container');
+      if (!container) return;
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x08090c, 0.015);
+
+      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 12, 70);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.15);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+      dirLight.position.set(50, 80, -30);
+      scene.add(dirLight);
+
+      const spotLight = new THREE.SpotLight(0xccffff, 2.5);
+      spotLight.position.set(0, 60, 40);
+      spotLight.angle = Math.PI / 4;
+      spotLight.penumbra = 0.5;
+      scene.add(spotLight);
+
+      const planeGeometry = new THREE.PlaneGeometry(500, 500, 120, 120);
+      planeGeometry.rotateX(-Math.PI / 2);
+
+      const planeMaterial = new THREE.MeshPhysicalMaterial({
+        color: 0x001133,
+        metalness: 0.1,
+        roughness: 0.15,
+        ior: 1.333,
+        transmission: 0.8,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.1,
+        flatShading: false,
+        side: THREE.DoubleSide
+      });
+
+      const planeMesh = new THREE.Mesh(planeGeometry, planeMaterial);
+      scene.add(planeMesh);
+
+      // Dynamic theme synchronization
+      updateWebGLTheme = function(theme) {
+        const isLight = (theme === 'light');
+        const bgColor = isLight ? 0xf0f4f8 : 0x08090c;
+        
+        scene.background = new THREE.Color(bgColor);
+        if (scene.fog) {
+          scene.fog.color.setHex(bgColor);
+        }
+        
+        ambientLight.intensity = isLight ? 0.4 : 0.15;
+        spotLight.intensity = isLight ? 1.5 : 2.5;
+        
+        // Dynamically recalculate color based on theme and RGB curve values
+        applySmartColors();
+        
+        if (!isMatte) {
+          planeMaterial.roughness = isLight ? 0.2 : 0.15;
+        }
+        if (!isMetal) {
+          planeMaterial.metalness = isLight ? 0.05 : 0.1;
+        }
+      };
+
+      // --- Advanced Water Controls Math & Event Wiring ---
+      const panelWrapper = document.getElementById('panel-wrapper');
+      const panelToggleBtn = document.getElementById('panel-toggle-btn');
+      if (panelToggleBtn && panelWrapper) {
+        panelToggleBtn.addEventListener('click', () => {
+          panelWrapper.classList.toggle('collapsed');
+        });
+      }
+
+      function applyGammaCompression(channel, sliderValue) {
+        if (sliderValue === 0) return channel;
+        const gamma = Math.pow(2.5, -sliderValue);
+        return Math.pow(channel, gamma);
+      }
+
+      function applySmartColors() {
+        const rSlider = document.getElementById('sl-r');
+        const gSlider = document.getElementById('sl-g');
+        const bSlider = document.getElementById('sl-b');
+        if (!rSlider || !gSlider || !bSlider) return;
+
+        const rCurve = parseFloat(rSlider.value);
+        const gCurve = parseFloat(gSlider.value);
+        const bCurve = parseFloat(bSlider.value);
+
+        const currentTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+        const baseColor = new THREE.Color(currentTheme === 'light' ? 0x0055aa : 0x001133);
+        baseColor.r = applyGammaCompression(baseColor.r, rCurve);
+        baseColor.g = applyGammaCompression(baseColor.g, gCurve);
+        baseColor.b = applyGammaCompression(baseColor.b, bCurve);
+        planeMaterial.color.copy(baseColor);
+      }
+
+      const slR = document.getElementById('sl-r');
+      const slG = document.getElementById('sl-g');
+      const slB = document.getElementById('sl-b');
+      if (slR) slR.addEventListener('input', applySmartColors);
+      if (slG) slG.addEventListener('input', applySmartColors);
+      if (slB) slB.addEventListener('input', applySmartColors);
+
+      let isMatte = false;
+      let isMetal = false;
+      let isGlass = true;
+
+      const btnRough = document.getElementById('btn-rough');
+      const btnMetal = document.getElementById('btn-metal');
+      const btnTrans = document.getElementById('btn-trans');
+
+      if (btnRough) {
+        btnRough.addEventListener('click', () => {
+          isMatte = !isMatte;
+          const isLight = (document.documentElement.getAttribute('data-theme') === 'light');
+          planeMaterial.roughness = isMatte ? 0.6 : (isLight ? 0.2 : 0.15);
+          planeMaterial.clearcoat = isMatte ? 0.0 : 1.0;
+          btnRough.classList.toggle('active', isMatte);
+        });
+      }
+
+      if (btnMetal) {
+        btnMetal.addEventListener('click', () => {
+          isMetal = !isMetal;
+          const isLight = (document.documentElement.getAttribute('data-theme') === 'light');
+          planeMaterial.metalness = isMetal ? 0.9 : (isLight ? 0.05 : 0.1);
+          btnMetal.classList.toggle('active', isMetal);
+        });
+      }
+
+      if (btnTrans) {
+        btnTrans.addEventListener('click', () => {
+          isGlass = !isGlass;
+          planeMaterial.transmission = isGlass ? 0.8 : 0.0;
+          btnTrans.classList.toggle('active', isGlass);
+        });
+      }
+
+      // Initialize theme colors on start
+      const initialTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      updateWebGLTheme(initialTheme);
+
+      // --- Waves & Interactive Ripples Mathematics ---
+      const positionAttribute = planeGeometry.attributes.position;
+      const ripples = [];
+      const clock = new THREE.Clock();
+      const raycaster = new THREE.Raycaster();
+      const mouse = new THREE.Vector2();
+
+      // Fluid Physics Splash Force Slider
+      const slSplash = document.getElementById('sl-splash');
+      let splashForce = 1.0;
+      if (slSplash) {
+        slSplash.addEventListener('input', () => {
+          splashForce = parseFloat(slSplash.value);
+        });
+      }
+
+      // Camera Tactile Joystick sliders
+      const slCamX = document.getElementById('sl-cam-x');
+      const slCamY = document.getElementById('sl-cam-y');
+      const slCamZ = document.getElementById('sl-cam-z');
+      let manualCamX = 0;
+      let manualCamY = 0;
+      let manualCamZ = 0;
+
+      if (slCamX) slCamX.addEventListener('input', () => { manualCamX = parseFloat(slCamX.value); });
+      if (slCamY) slCamY.addEventListener('input', () => { manualCamY = parseFloat(slCamY.value); });
+      if (slCamZ) slCamZ.addEventListener('input', () => { manualCamZ = parseFloat(slCamZ.value); });
+
+      // Mobile Device Orientation Gyroscope Tilt Sway Parallax
+      let gyroEnabled = false;
+      let gyroX = 0;
+      let gyroY = 0;
+      let targetGyroX = 0;
+      let targetGyroY = 0;
+
+      const btnTilt = document.getElementById('btn-tilt');
+      
+      // Touch-device feature check
+      const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+      if (isTouchDevice) {
+        const tiltSection = document.getElementById('tilt-section');
+        if (tiltSection) {
+          tiltSection.style.display = 'flex'; // Dynamically show controls only on touch screens
+        }
+      }
+
+      function handleOrientation(event) {
+        const beta = event.beta;   // front-to-back tilt (-180 to 180 deg)
+        const gamma = event.gamma; // left-to-right tilt (-90 to 90 deg)
+
+        if (beta !== null && gamma !== null) {
+          // Normalize beta between [10, 70] relative to a standard 30-deg comfortable viewing hold angle
+          const normBeta = (Math.max(10, Math.min(70, beta)) - 30) / 40; // range -0.5 to 1.0
+          // Normalize gamma between [-45, 45] comfortable tilt
+          const normGamma = Math.max(-45, Math.min(45, gamma)) / 45; // range -1.0 to 1.0
+
+          targetGyroX = normGamma * 20; // Sway X by up to 20 units
+          targetGyroY = -normBeta * 8;  // Sway Y by up to 8 units
+        }
+      }
+
+      function activateGyro() {
+        gyroEnabled = true;
+        window.addEventListener('deviceorientation', handleOrientation);
+        if (btnTilt) {
+          btnTilt.classList.add('active');
+          btnTilt.innerText = 'Gyro Tilt Active';
+        }
+      }
+
+      function deactivateGyro() {
+        gyroEnabled = false;
+        window.removeEventListener('deviceorientation', handleOrientation);
+        targetGyroX = 0;
+        targetGyroY = 0;
+        if (btnTilt) {
+          btnTilt.classList.remove('active');
+          btnTilt.innerText = 'Enable Gyro Tilt';
+        }
+      }
+
+      if (btnTilt) {
+        btnTilt.addEventListener('click', async () => {
+          if (gyroEnabled) {
+            deactivateGyro();
+            return;
+          }
+
+          // iOS 13+ requires explicit user gesture to request permissions
+          if (typeof DeviceOrientationEvent !== 'undefined' && 
+              typeof DeviceOrientationEvent.requestPermission === 'function') {
+            try {
+              const state = await DeviceOrientationEvent.requestPermission();
+              if (state === 'granted') {
+                activateGyro();
+              } else {
+                alert('Orientation permission denied. Gyro sway disabled.');
+              }
+            } catch (e) {
+              console.error('Orientation sensor request failed:', e);
+              alert('Could not enable orientation sensor.');
+            }
+          } else {
+            // Android, Chrome/Firefox on mobile, or local systems
+            activateGyro();
+          }
+        });
+      }
+
+      function stirWater(event) {
+        const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+        const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+
+        mouse.x = (clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObject(planeMesh);
+
+        if (intersects.length > 0) {
+          const point = intersects[0].point;
+          ripples.push({
+            x: point.x, z: point.z,
+            age: 0, maxAge: 6.0, strength: 0.8 * splashForce
+          });
+          if (ripples.length > 35) ripples.shift(); // Up to 35 concurrent ripples for energetic trail wake
+        }
+      }
+
+      window.addEventListener('mousemove', stirWater);
+      window.addEventListener('touchmove', stirWater, { passive: true });
+      window.addEventListener('click', stirWater);
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const time = clock.getElapsedTime();
+
+        // Smoothly interpolate (lerp) mobile tilt offsets with 0.08 damping
+        gyroX += (targetGyroX - gyroX) * 0.08;
+        gyroY += (targetGyroY - gyroY) * 0.08;
+
+        // Automated elliptical cinematic camera sway
+        const baseCamX = Math.sin(time * 0.08) * 15;
+        const baseCamY = 12 + Math.cos(time * 0.1) * 3;
+        const baseCamZ = 65 + Math.sin(time * 0.05) * 8;
+
+        // Combine automated base coordinates + manual joystick offsets + mobile gyroscope sway
+        camera.position.x = baseCamX + manualCamX + gyroX;
+        camera.position.y = baseCamY + manualCamY + gyroY;
+        camera.position.z = baseCamZ + manualCamZ;
+        camera.lookAt(0, 0, -20);
+
+        // Displace vertices with beautiful overlapping wave functions
+        for (let i = 0; i < positionAttribute.count; i++) {
+          const x = positionAttribute.getX(i);
+          const z = positionAttribute.getZ(i);
+          let newY = 0;
+
+          newY += Math.sin(x * 0.03 + time * 0.8) * 1.5;
+          newY += Math.cos(z * 0.03 + time * 0.6) * 1.5;
+          newY += Math.sin(x * 0.15 + z * 0.1 + time * 1.5) * 0.4;
+          newY += Math.cos(x * 0.1 - z * 0.15 + time * 2.0) * 0.3;
+
+          // Apply interactive ripples
+          for (let r = ripples.length - 1; r >= 0; r--) {
+            const ripple = ripples[r];
+            ripple.age += 0.015; // Calibrated propagation rate
+
+            if (ripple.age > ripple.maxAge) {
+              ripples.splice(r, 1);
+              continue;
+            }
+
+            const dx = x - ripple.x;
+            const dz = z - ripple.z;
+            const dist = Math.sqrt(dx * dx + dz * dz);
+            
+            // Expand ring outward a bit faster for that responsive, high-energy splash
+            const ringRadius = ripple.age * 22;
+            const distanceToRing = Math.abs(dist - ringRadius);
+
+            if (distanceToRing < 20) { // Wider, smoother ripple profiles
+              const effect = Math.cos(distanceToRing * 0.22) * ripple.strength * (1 - ripple.age / ripple.maxAge);
+              newY += effect;
+            }
+          }
+
+          positionAttribute.setY(i, newY);
+        }
+
+        positionAttribute.needsUpdate = true;
+        planeGeometry.computeVertexNormals();
+        renderer.render(scene, camera);
+      }
+
+      animate();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+  </script>
+</body>
+</html>

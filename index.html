@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Interactive WebGL Water - Orbit Controls (Fixed)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        /* Defaults to Monospace */
+        body {
+            font-family: "Menlo", "Consolas", monospace; 
+            margin: 0;
+            padding: 0;
+            /* Removed CSS background-color so WebGL can handle it perfectly */
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            min-height: 100dvh; 
+            overflow: hidden; 
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh; 
+            /* BUG FIX: Brought canvas forward to 0 so it catches mouse drags */
+            z-index: 0; 
+            cursor: grab;
+        }
+        
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+
+        /* Main Center UI */
+        .container {
+            background-color: rgba(255, 255, 255, 0.65); 
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 3em 3em 2em 3em;
+            border-radius: 16px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            /* BUG FIX: Keep UI safely above the canvas */
+            z-index: 10;
+            pointer-events: none; 
+            transition: background-color 0.3s ease, border 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        h1, p, .controls {
+            pointer-events: auto;
+        }
+
+        h1 { margin: 0 0 1.5em 0; }
+
+        h1 a {
+            text-decoration: none;
+            display: inline-block;
+            -webkit-box-reflect: below -15px linear-gradient(transparent 40%, rgba(0,0,0,0.5));
+            cursor: pointer;
+            white-space: nowrap; 
+        }
+
+        h1 span {
+            display: inline-block;
+            font-family: inherit; 
+            font-size: clamp(2.5rem, 14vw, 5rem); 
+            font-weight: 900;
+            letter-spacing: 0.05em;
+            color: #fff;
+            -webkit-text-stroke: 1px #d4d4d4; 
+            text-shadow:
+                0 1px 0 #ccc, 0 2px 0 #c9c9c9, 0 3px 0 #bbb,
+                0 4px 0 #b9b9b9, 0 5px 0 #aaa, 0 6px 1px rgba(0,0,0,.1),
+                0 0 5px rgba(0,0,0,.1), 0 1px 3px rgba(0,0,0,.3),
+                0 3px 5px rgba(0,0,0,.2), 0 5px 10px rgba(0,0,0,.25),
+                0 10px 10px rgba(0,0,0,.2), 0 20px 20px rgba(0,0,0,.15);
+            transition: color 0.3s ease, text-shadow 0.3s ease, -webkit-text-stroke 0.3s ease;
+        }
+
+        .controls {
+            margin-top: 1.5em;
+            width: 100%;
+            display: flex;
+            justify-content: flex-start; 
+            gap: 1.5rem;
+        }
+
+        .icon-btn {
+            background: none;
+            border: none;
+            padding: 8px;
+            cursor: pointer;
+            color: #555;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            transition: background-color 0.2s, color 0.2s, transform 0.1s;
+        }
+
+        .icon-btn svg {
+            width: 28px;
+            height: 28px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .icon-btn:hover {
+            background-color: rgba(0, 0, 0, 0.05);
+            color: #000;
+            transform: scale(1.1);
+        }
+
+        /* --- Dark Mode Palette --- */
+        .dark-mode {
+            color: #f4f4f4;
+        }
+        .dark-mode .container {
+            background-color: rgba(40, 40, 40, 0.7);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .dark-mode .icon-btn { color: #ccc; }
+        .dark-mode .icon-btn:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+            color: #fff;
+        }
+        .dark-mode h1 span {
+            color: #00cfff;
+            -webkit-text-stroke: 1px #005588;
+            text-shadow:
+                0 1px 0 #0099cc, 0 2px 0 #0088bb, 0 3px 0 #0077aa,
+                0 4px 0 #006699, 0 5px 0 #005588, 0 6px 1px rgba(0,0,0,.6),
+                0 0 5px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.8),
+                0 3px 5px rgba(0,0,0,.7), 0 5px 10px rgba(0,0,0,.75),
+                0 10px 10px rgba(0,0,0,.7), 0 20px 20px rgba(0,0,0,.65);
+        }
+
+        .standard-font { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+        
+        .dance span {
+            animation: wave 1.5s infinite ease-in-out;
+            animation-delay: calc(var(--index) * 0.08s);
+        }
+
+        @keyframes wave {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-18px); }
+        }
+
+        /* --- Advanced Control Panel (Bottom Right) --- */
+        .adv-panel-wrapper {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            /* BUG FIX: Keep UI safely above the canvas */
+            z-index: 20;
+            pointer-events: none; 
+        }
+
+        .panel-toggle-btn {
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px 8px 0 0;
+            padding: 4px 16px;
+            cursor: pointer;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            border-bottom: none;
+            transition: all 0.3s ease;
+        }
+
+        .panel-toggle-btn svg {
+            width: 20px;
+            height: 20px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            transition: transform 0.3s ease;
+        }
+
+        .dark-mode .panel-toggle-btn {
+            background: rgba(30, 30, 30, 0.8);
+            border-color: rgba(255, 255, 255, 0.1);
+            color: #eee;
+        }
+
+        .adv-panel {
+            background: rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 1.2em;
+            border-radius: 12px 0 12px 12px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            display: flex;
+            flex-direction: column;
+            gap: 1em;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+            color: #333;
+            pointer-events: auto;
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
+            transform-origin: bottom right;
+        }
+
+        /* Collapsed State */
+        .adv-panel-wrapper.collapsed .adv-panel {
+            transform: translateY(120%) scale(0.9);
+            opacity: 0;
+            pointer-events: none;
+        }
+        .adv-panel-wrapper.collapsed .panel-toggle-btn svg {
+            transform: rotate(180deg);
+        }
+        .adv-panel-wrapper.collapsed .panel-toggle-btn {
+            border-radius: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+            transform: translateY(10px);
+        }
+        .dark-mode .adv-panel-wrapper.collapsed .panel-toggle-btn {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .dark-mode .adv-panel {
+            background: rgba(30, 30, 30, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #eee;
+        }
+
+        .slider-group { display: flex; flex-direction: column; gap: 0.5em; font-size: 0.85rem; }
+        .slider-row { display: flex; align-items: center; justify-content: space-between; gap: 1em; }
+        .slider-row input[type=range] { width: 100px; cursor: pointer; }
+        .pbr-toggles { display: flex; justify-content: space-between; gap: 0.5em; }
+
+        .pbr-btn {
+            flex: 1; padding: 6px; font-size: 0.75rem; background: rgba(0,0,0,0.1);
+            border: 1px solid rgba(0,0,0,0.2); border-radius: 6px; color: inherit;
+            cursor: pointer; transition: all 0.2s; font-family: inherit;
+        }
+        .dark-mode .pbr-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); }
+        .pbr-btn:hover { background: rgba(0, 150, 255, 0.3); }
+        .pbr-btn.active { background: rgba(0, 200, 255, 0.5); border-color: rgba(0, 255, 255, 0.6); color: #fff; }
+
+        @media (max-width: 600px) {
+            .container { padding: 2em 1.5em 1.5em 1.5em; width: 85%; box-sizing: border-box; }
+            .adv-panel-wrapper { bottom: 15px; right: 15px; left: 15px; align-items: stretch; }
+            .panel-toggle-btn { align-self: flex-end; width: 60px; }
+            .adv-panel { flex-direction: row; flex-wrap: wrap; justify-content: space-around; padding: 1em; border-radius: 12px 0 12px 12px; }
+            .slider-group { flex: 1; min-width: 200px; }
+            .pbr-toggles { flex: 1; min-width: 200px; align-items: center; }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div class="container">
+        <h1 id="target-heading">
+            <a href="https://linktr.ee/mmauab" target="_blank" rel="noopener noreferrer">mmauab</a>
+        </h1>
+        <p>3D Camera Orbit • Live RGB Curves • PBR Toggles</p>
+        <div class="controls">
+            <button class="icon-btn" id="theme-toggle" title="Toggle Dark Mode">
+                <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            </button>
+            <button class="icon-btn" id="font-toggle" title="Toggle Font Type">
+                <svg viewBox="0 0 24 24">
+                    <text x="50%" y="50%" dominant-baseline="central" text-anchor="middle" font-family="monospace" font-size="16" font-weight="bold" fill="currentColor" stroke="none">mn</text>
+                </svg>
+            </button>
+            <button class="icon-btn" id="dance-toggle" title="Toggle Dance Phase">
+                <svg viewBox="0 0 24 24">
+                    <path d="M3 12 Q 8 2, 12 12 T 21 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <div class="adv-panel-wrapper" id="panel-wrapper">
+        <button class="panel-toggle-btn" id="panel-toggle-btn" title="Toggle Panel">
+            <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div class="adv-panel">
+            <div class="slider-group">
+                <div class="slider-row">
+                    <span>R Curve</span>
+                    <input type="range" id="sl-r" min="-1" max="1" step="0.01" value="0">
+                </div>
+                <div class="slider-row">
+                    <span>G Curve</span>
+                    <input type="range" id="sl-g" min="-1" max="1" step="0.01" value="0">
+                </div>
+                <div class="slider-row">
+                    <span>B Curve</span>
+                    <input type="range" id="sl-b" min="-1" max="1" step="0.01" value="0">
+                </div>
+            </div>
+            <div class="pbr-toggles">
+                <button class="pbr-btn" id="btn-rough">Matte</button>
+                <button class="pbr-btn" id="btn-metal">Metal</button>
+                <button class="pbr-btn active" id="btn-trans">Glass</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================
+           1. UI LOGIC (Toggles & Panel)
+           ========================================= */
+        let isDarkMode = true;      
+        let isDancing = true;       
+        let isStandardFont = false; 
+
+        const body = document.body;
+        const heading = document.getElementById('target-heading');
+        const anchor = heading.querySelector('a');
+        
+        const rawText = anchor.textContent;
+        anchor.innerHTML = [...rawText].map((char, index) => {
+            const displayChar = char === ' ' ? '&nbsp;' : char;
+            return `<span style="--index: ${index}">${displayChar}</span>`;
+        }).join('');
+
+        if (isDarkMode) body.classList.add('dark-mode');
+        if (isDancing) heading.classList.add('dance');
+
+        document.getElementById('theme-toggle').addEventListener('click', () => {
+            isDarkMode = !isDarkMode;
+            body.classList.toggle('dark-mode', isDarkMode);
+            updateLightingAndFog();
+            applySmartColors();
+        });
+
+        document.getElementById('font-toggle').addEventListener('click', () => {
+            isStandardFont = !isStandardFont;
+            body.classList.toggle('standard-font', isStandardFont);
+        });
+
+        document.getElementById('dance-toggle').addEventListener('click', () => {
+            isDancing = !isDancing;
+            heading.classList.toggle('dance', isDancing);
+        });
+
+        const panelWrapper = document.getElementById('panel-wrapper');
+        document.getElementById('panel-toggle-btn').addEventListener('click', () => {
+            panelWrapper.classList.toggle('collapsed');
+        });
+
+        /* =========================================
+           2. THREE.JS ENGINE & CAMERA SETUP
+           ========================================= */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 12, 70); 
+
+        // BUG FIX: Removed 'alpha: true' and explicitly set the scene background
+        // This is necessary because the canvas is now at z-index: 0
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); 
+        container.appendChild(renderer.domElement);
+
+        // --- ORBIT CONTROLS ---
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; 
+        controls.dampingFactor = 0.05;
+        controls.enablePan = false;    
+        controls.maxPolarAngle = Math.PI / 2 - 0.05; 
+        controls.minDistance = 30;     
+        controls.maxDistance = 150;    
+        controls.target.set(0, 2, -40); 
+        controls.update();
+
+        scene.fog = new THREE.FogExp2(0x1a1a1a, 0.012);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.1);
+        scene.add(ambientLight);
+        
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+        dirLight.position.set(50, 80, -30);
+        scene.add(dirLight);
+
+        const spotLight = new THREE.SpotLight(0xccffff, 2.5);
+        spotLight.position.set(0, 60, 40);
+        spotLight.angle = Math.PI / 4;
+        spotLight.penumbra = 0.5;
+        scene.add(spotLight);
+
+        const planeGeometry = new THREE.PlaneGeometry(500, 500, 120, 120); 
+        planeGeometry.rotateX(-Math.PI / 2); 
+
+        const planeMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x001133,          
+            metalness: 0.1,           
+            roughness: 0.15,          
+            ior: 1.333,               
+            transmission: 0.8,        
+            clearcoat: 1.0,           
+            clearcoatRoughness: 0.1,
+            flatShading: false,       
+            side: THREE.DoubleSide
+        });
+
+        const planeMesh = new THREE.Mesh(planeGeometry, planeMaterial);
+        scene.add(planeMesh);
+
+        /* =========================================
+           3. ADVANCED CONTROLS MATH
+           ========================================= */
+        function applyGammaCompression(channel, sliderValue) {
+            if (sliderValue === 0) return channel;
+            const gamma = Math.pow(2.5, -sliderValue);
+            return Math.pow(channel, gamma);
+        }
+
+        function applySmartColors() {
+            const rCurve = parseFloat(document.getElementById('sl-r').value);
+            const gCurve = parseFloat(document.getElementById('sl-g').value);
+            const bCurve = parseFloat(document.getElementById('sl-b').value);
+
+            const baseColor = new THREE.Color(isDarkMode ? 0x001133 : 0x0055aa);
+            baseColor.r = applyGammaCompression(baseColor.r, rCurve);
+            baseColor.g = applyGammaCompression(baseColor.g, gCurve);
+            baseColor.b = applyGammaCompression(baseColor.b, bCurve);
+            planeMaterial.color.copy(baseColor);
+        }
+
+        document.getElementById('sl-r').addEventListener('input', applySmartColors);
+        document.getElementById('sl-g').addEventListener('input', applySmartColors);
+        document.getElementById('sl-b').addEventListener('input', applySmartColors);
+
+        function updateLightingAndFog() {
+            // BUG FIX: Ensure the WebGL background exactly matches the fog for a seamless horizon
+            const bgColor = isDarkMode ? 0x1a1a1a : 0xf4f4f4;
+            scene.background = new THREE.Color(bgColor);
+            scene.fog.color.setHex(bgColor);
+            
+            ambientLight.intensity = isDarkMode ? 0.1 : 0.4;
+            spotLight.intensity = isDarkMode ? 2.5 : 1.5; 
+        }
+
+        let isMatte = false;
+        let isMetal = false;
+        let isGlass = true;
+
+        const btnRough = document.getElementById('btn-rough');
+        const btnMetal = document.getElementById('btn-metal');
+        const btnTrans = document.getElementById('btn-trans');
+
+        btnRough.addEventListener('click', () => {
+            isMatte = !isMatte;
+            planeMaterial.roughness = isMatte ? 0.6 : 0.15;
+            planeMaterial.clearcoat = isMatte ? 0.0 : 1.0;
+            btnRough.classList.toggle('active', isMatte);
+        });
+
+        btnMetal.addEventListener('click', () => {
+            isMetal = !isMetal;
+            planeMaterial.metalness = isMetal ? 0.9 : 0.1;
+            btnMetal.classList.toggle('active', isMetal);
+        });
+
+        btnTrans.addEventListener('click', () => {
+            isGlass = !isGlass;
+            planeMaterial.transmission = isGlass ? 0.8 : 0.0;
+            btnTrans.classList.toggle('active', isGlass);
+        });
+
+        updateLightingAndFog();
+        applySmartColors();
+
+        /* =========================================
+           4. ANIMATION & INTERACTIVE RIPPLES
+           ========================================= */
+        const positionAttribute = planeGeometry.attributes.position;
+        const ripples = [];
+        const clock = new THREE.Clock();
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function stirWater(event) {
+            const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+            const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObject(planeMesh);
+
+            if (intersects.length > 0) {
+                const point = intersects[0].point;
+                ripples.push({
+                    x: point.x, z: point.z,
+                    age: 0, maxAge: 6.0, strength: 0.8
+                });
+                if (ripples.length > 20) ripples.shift(); 
+            }
+        }
+
+        window.addEventListener('mousemove', stirWater);
+        window.addEventListener('touchmove', stirWater, { passive: true });
+        window.addEventListener('click', stirWater);
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+
+            controls.update();
+
+            for (let i = 0; i < positionAttribute.count; i++) {
+                const x = positionAttribute.getX(i);
+                const z = positionAttribute.getZ(i);
+                let newY = 0;
+
+                newY += Math.sin(x * 0.03 + time * 0.8) * 1.5;
+                newY += Math.cos(z * 0.03 + time * 0.6) * 1.5;
+                newY += Math.sin(x * 0.15 + z * 0.1 + time * 1.5) * 0.4;
+                newY += Math.cos(x * 0.1 - z * 0.15 + time * 2.0) * 0.3;
+
+                for (let r = ripples.length - 1; r >= 0; r--) {
+                    const ripple = ripples[r];
+                    ripple.age += 0.012; 
+                    
+                    if (ripple.age > ripple.maxAge) {
+                        ripples.splice(r, 1);
+                        continue;
+                    }
+
+                    const dx = x - ripple.x;
+                    const dz = z - ripple.z;
+                    const dist = Math.sqrt(dx * dx + dz * dz);
+                    const ringRadius = ripple.age * 18; 
+                    const distanceToRing = Math.abs(dist - ringRadius);
+                    
+                    if (distanceToRing < 18) {
+                        const effect = Math.cos(distanceToRing * 0.25) * ripple.strength * (1 - ripple.age / ripple.maxAge);
+                        newY += effect;
+                    }
+                }
+                
+                positionAttribute.setY(i, newY);
+            }
+
+            positionAttribute.needsUpdate = true;
+            planeGeometry.computeVertexNormals();
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
